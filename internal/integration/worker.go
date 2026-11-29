@@ -88,6 +88,7 @@ func (w *Worker) RunWorker(ctx context.Context, store repository.Storage, log *z
 			var order *models.AccrualResponse
 			order, err := w.getAccrualResponse(ctx, number)
 			if rateLimit, ok := errors.AsType[*RateLimitError](err); ok {
+				log.Warnw("accrual rate limit exceeded, pausing", "number", number, "retry_after", rateLimit.RetryAfter)
 				select {
 				case <-time.After(rateLimit.RetryAfter):
 				case <-ctx.Done():
