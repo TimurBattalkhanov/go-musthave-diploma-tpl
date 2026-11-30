@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/TimurBattalkhanov/go-musthave-diploma-tpl/internal/config"
 	"github.com/TimurBattalkhanov/go-musthave-diploma-tpl/internal/integration"
@@ -22,7 +23,10 @@ func main() {
 }
 
 func run() error {
-	cfg := config.NewAppConfig()
+	cfg, err := config.NewAppConfig()
+	if err != nil {
+		return err
+	}
 
 	log, err := logger.New()
 	if err != nil {
@@ -37,7 +41,15 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("init db: %w", err)
 	}
-	defer closeStore(ctx)
+
+	defer func() {
+		closeStoreCtx, stopStoreCtx := context.WithTimeout(context.Background(), time.Second*10)
+		defer stopStoreCtx()
+		err = closeStore(closeStoreCtx)
+		if err != nil {
+			log.Warnw("close db store", "error", err)
+		}
+	}()
 
 	srv := newServer(cfg, store, log)
 
@@ -47,7 +59,7 @@ func run() error {
 	}()
 	log.Infow("starting server", "address", cfg.Address)
 
-	worker := integration.NewWorker(integration.NewClient(), cfg.AccrualAddress)
+	worker := integration.NewWorker(integration.NewClient(), cfg.AccrualAddress, cfg.AccrualConcurrency)
 	jobs := make(chan []string)
 
 	var wg sync.WaitGroup

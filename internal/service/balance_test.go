@@ -47,17 +47,22 @@ func TestBalanceService_GetBalance(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			balance := models.Balance{Current: 1, Withdrawn: 1}
+			expected := models.Balance{Current: 1, Withdrawn: 1}
 			stub := &stubBalanceStore{
-				balanceErr: tt.storeErr, balanceResp: balance,
+				balanceErr: tt.storeErr, balanceResp: expected,
 			}
 			svc := BalanceService{
 				Store: stub,
 			}
 
-			balance, err := svc.GetBalance(context.Background(), tt.login)
+			got, err := svc.GetBalance(context.Background(), tt.login)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("GetBalance() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err == nil {
+				if expected != got {
+					t.Errorf("GetBalance() got = %v, want %v", got, expected)
+				}
 			}
 		})
 	}

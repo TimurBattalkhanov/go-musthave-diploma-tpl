@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -112,42 +113,48 @@ func newTestWorker(t *testing.T, accrual *fakeAccrual) *Worker {
 	t.Helper()
 	srv := httptest.NewServer(accrual)
 	t.Cleanup(srv.Close)
-	return NewWorker(NewClient(), srv.URL)
+	return NewWorker(NewClient(), srv.URL, 2)
 }
 
 func TestGetAccrualResponse(t *testing.T) {
 	const number = "79927398713"
 
 	tests := []struct {
-		name      string
-		reply     accrualReply
-		want      *models.AccrualResponse
-		wantRetry time.Duration
-		wantErr   bool
+		name         string
+		reply        accrualReply
+		want         *models.AccrualResponse
+		wantRetry    time.Duration
+		wantErr      bool
+		wantRequests []string
 	}{
 		{
-			name:  "200 with accrual",
-			reply: accrualReply{status: http.StatusOK, body: `{"order":"79927398713","status":"PROCESSED","accrual":500.5}`},
-			want:  &models.AccrualResponse{Order: number, Status: "PROCESSED", Accrual: 500.5},
+			name:         "200 with accrual",
+			reply:        accrualReply{status: http.StatusOK, body: `{"order":"79927398713","status":"PROCESSED","accrual":500.5}`},
+			want:         &models.AccrualResponse{Order: number, Status: "PROCESSED", Accrual: 500.5},
+			wantRequests: []string{number},
 		},
 		{
-			name:  "204 order is not registered",
-			reply: accrualReply{status: http.StatusNoContent},
+			name:         "204 order is not registered",
+			reply:        accrualReply{status: http.StatusNoContent},
+			wantRequests: []string{number},
 		},
 		{
-			name:      "429 with Retry-After",
-			reply:     accrualReply{status: http.StatusTooManyRequests, retryAfter: "2"},
-			wantRetry: 2 * time.Second,
+			name:         "429 with Retry-After",
+			reply:        accrualReply{status: http.StatusTooManyRequests, retryAfter: "2"},
+			wantRetry:    2 * time.Second,
+			wantRequests: []string{number},
 		},
 		{
-			name:      "429 without Retry-After falls back to default",
-			reply:     accrualReply{status: http.StatusTooManyRequests},
-			wantRetry: 30 * time.Second,
+			name:         "429 without Retry-After falls back to default",
+			reply:        accrualReply{status: http.StatusTooManyRequests},
+			wantRetry:    30 * time.Second,
+			wantRequests: []string{number},
 		},
 		{
-			name:    "500",
-			reply:   accrualReply{status: http.StatusInternalServerError},
-			wantErr: true,
+			name:         "500",
+			reply:        accrualReply{status: http.StatusInternalServerError},
+			wantErr:      true,
+			wantRequests: []string{number, number},
 		},
 	}
 
@@ -156,7 +163,7 @@ func TestGetAccrualResponse(t *testing.T) {
 			accrual := &fakeAccrual{replies: map[string]accrualReply{number: tt.reply}}
 			worker := newTestWorker(t, accrual)
 
-			got, err := worker.getAccrualResponse(context.Background(), number)
+			got, err := worker.getAccrualResponse(context.Background(), number, zap.S())
 
 			var rateLimit *RateLimitError
 			switch {
@@ -183,8 +190,8 @@ func TestGetAccrualResponse(t *testing.T) {
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("response = %+v, want %+v", got, tt.want)
 			}
-			if requests := accrual.gotRequests(); !reflect.DeepEqual(requests, []string{number}) {
-				t.Errorf("accrual got requests %q, want %q", requests, []string{number})
+			if requests := accrual.gotRequests(); !reflect.DeepEqual(requests, tt.wantRequests) {
+				t.Errorf("accrual got requests %q, want %q", requests, tt.wantRequests)
 			}
 		})
 	}
@@ -195,8 +202,8 @@ func TestGetAccrualResponse_ServerUnavailable(t *testing.T) {
 	url := srv.URL
 	srv.Close()
 
-	worker := NewWorker(NewClient(), url)
-	got, err := worker.getAccrualResponse(context.Background(), "79927398713")
+	worker := NewWorker(NewClient(), url, 2)
+	got, err := worker.getAccrualResponse(context.Background(), "79927398713", zap.S())
 	if err == nil {
 		t.Fatal("err = nil, want connection error")
 	}
@@ -245,7 +252,7 @@ func TestRunWorker(t *testing.T) {
 				"1": {status: http.StatusInternalServerError},
 				"2": processed("2", "10"),
 			},
-			wantRequests: []string{"1", "2"},
+			wantRequests: []string{"1", "1", "2"},
 			wantUpdates:  []statusUpdate{{Number: "2", Status: "PROCESSED", Accrual: 10}},
 		},
 		{
@@ -282,11 +289,15 @@ func TestRunWorker(t *testing.T) {
 
 			worker.RunWorker(context.Background(), store, zap.NewNop().Sugar(), jobs)
 
-			if got := accrual.gotRequests(); !reflect.DeepEqual(got, tt.wantRequests) {
-				t.Errorf("accrual got requests %q, want %q", got, tt.wantRequests)
+			gotRequests := slices.Sorted(slices.Values(accrual.gotRequests()))
+			if !slices.Equal(gotRequests, tt.wantRequests) {
+				t.Errorf("accrual got requests %q, want %q", gotRequests, tt.wantRequests)
 			}
-			if got := store.gotUpdates(); !reflect.DeepEqual(got, tt.wantUpdates) {
-				t.Errorf("store got updates %+v, want %+v", got, tt.wantUpdates)
+			gotUpdates := slices.SortedFunc(slices.Values(store.gotUpdates()), func(a, b statusUpdate) int {
+				return strings.Compare(a.Number, b.Number)
+			})
+			if !slices.Equal(gotUpdates, tt.wantUpdates) {
+				t.Errorf("store got updates %+v, want %+v", gotUpdates, tt.wantUpdates)
 			}
 		})
 	}
@@ -299,6 +310,7 @@ func TestRunWorker_RateLimitPausesAndSkipsRestOfBatch(t *testing.T) {
 		"3": {status: http.StatusOK, body: `{"order":"3","status":"PROCESSED","accrual":30}`},
 	}}
 	worker := newTestWorker(t, accrual)
+	worker.concurrency = 1
 	store := &stubStore{}
 
 	jobs := make(chan []string, 2)
@@ -336,6 +348,7 @@ func TestRunWorker_StopsOnContextCancelDuringRateLimitPause(t *testing.T) {
 		},
 	}
 	worker := newTestWorker(t, accrual)
+	worker.concurrency = 1
 	store := &stubStore{}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -374,7 +387,7 @@ func TestRunWorker_StopsOnContextCancelDuringRateLimitPause(t *testing.T) {
 
 func startCollector(t *testing.T, store *stubStore) (<-chan []string, context.CancelFunc) {
 	t.Helper()
-	worker := NewWorker(NewClient(), "")
+	worker := NewWorker(NewClient(), "", 2)
 	worker.interval = 5 * time.Millisecond
 
 	ctx, cancel := context.WithCancel(context.Background())

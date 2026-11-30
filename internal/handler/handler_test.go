@@ -376,7 +376,7 @@ func TestGetWithdrawals(t *testing.T) {
 		storeErr   error
 		wantStatus int
 		authorized bool
-		emptyDb    bool
+		emptyDB    bool
 	}{
 		{"success", nil, http.StatusOK, true, false},
 		{"unauthorized", nil, http.StatusUnauthorized, false, false},
@@ -387,7 +387,7 @@ func TestGetWithdrawals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			withdrawals := []models.Withdraw{{OrderID: "79927398713", Sum: 10.5, ProcessedAt: time.Date(2026, time.November, 29, 0, 0, 0, 0, time.UTC)}}
-			if tt.emptyDb {
+			if tt.emptyDB {
 				withdrawals = []models.Withdraw{}
 			}
 			stub := &stubStore{storeErr: tt.storeErr, withdrawals: withdrawals}

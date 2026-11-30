@@ -11,25 +11,28 @@ import (
 	"github.com/TimurBattalkhanov/go-musthave-diploma-tpl/internal/repository"
 	"github.com/go-resty/resty/v2"
 	"go.uber.org/zap"
+	"golang.org/x/sync/errgroup"
 )
 
 const defaultPollInterval = 5 * time.Second
 
 type Worker struct {
-	client   *resty.Client
-	baseURL  string
-	interval time.Duration
+	client      *resty.Client
+	baseURL     string
+	interval    time.Duration
+	concurrency int
 }
 
-func NewWorker(client *resty.Client, baseURL string) *Worker {
+func NewWorker(client *resty.Client, baseURL string, concurrency int) *Worker {
 	return &Worker{
-		client:   client,
-		baseURL:  baseURL,
-		interval: defaultPollInterval,
+		client:      client,
+		baseURL:     baseURL,
+		interval:    defaultPollInterval,
+		concurrency: concurrency,
 	}
 }
 
-func (w *Worker) getAccrualResponse(ctx context.Context, number string) (*models.AccrualResponse, error) {
+func (w *Worker) getAccrualResponse(ctx context.Context, number string, log *zap.SugaredLogger) (*models.AccrualResponse, error) {
 	var order models.AccrualResponse
 	resp, err := w.client.R().
 		SetContext(ctx).
@@ -47,8 +50,11 @@ func (w *Worker) getAccrualResponse(ctx context.Context, number string) (*models
 	}
 	if resp.StatusCode() == http.StatusTooManyRequests {
 		delay := 30 * time.Second
-		if retry, err := strconv.Atoi(resp.Header().Get("Retry-After")); err == nil && retry > 0 {
+		retryAfter := resp.Header().Get("Retry-After")
+		if retry, err := strconv.Atoi(retryAfter); err == nil && retry > 0 {
 			delay = time.Duration(retry) * time.Second
+		} else {
+			log.Warnf("there was an error to identify Retry-After value = %v, err: %v", retryAfter, err)
 		}
 		return nil, &RateLimitError{RetryAfter: delay}
 	}
@@ -81,34 +87,50 @@ func (w *Worker) RunCollector(ctx context.Context, store repository.Storage, log
 
 func (w *Worker) RunWorker(ctx context.Context, store repository.Storage, log *zap.SugaredLogger, jobs <-chan []string) {
 	for job := range jobs {
-		if len(job) == 0 {
-			continue
-		}
-		for _, number := range job {
-			var order *models.AccrualResponse
-			order, err := w.getAccrualResponse(ctx, number)
-			if rateLimit, ok := errors.AsType[*RateLimitError](err); ok {
-				log.Warnw("accrual rate limit exceeded, pausing", "number", number, "retry_after", rateLimit.RetryAfter)
-				select {
-				case <-time.After(rateLimit.RetryAfter):
-				case <-ctx.Done():
-					return
-				}
-				break
-			}
-			if err != nil {
-				log.Errorw("ошибка отправки", "number", number, "error", err)
-				continue
-			}
-			if order == nil {
-				continue
-			}
-
-			err = store.UpdateOrderStatus(ctx, number, models.MapOrderStatus(order.Status), order.Accrual)
-			if err != nil {
-				log.Errorw("обновление статуса завершилось с ошибкой", "number", number, "error", err)
-				continue
+		err := w.processBatch(ctx, store, log, job)
+		if rateLimit, ok := errors.AsType[*RateLimitError](err); ok {
+			log.Warnw("accrual rate limit exceeded, pausing", "retry_after", rateLimit.RetryAfter)
+			select {
+			case <-time.After(rateLimit.RetryAfter):
+			case <-ctx.Done():
+				return
 			}
 		}
 	}
+}
+
+func (w *Worker) processBatch(ctx context.Context, store repository.Storage, log *zap.SugaredLogger, job []string) error {
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(w.concurrency)
+
+	for _, number := range job {
+		g.Go(func() error {
+			if gctx.Err() != nil {
+				return nil
+			}
+			return w.processOrder(ctx, store, log, number)
+		})
+	}
+
+	return g.Wait()
+}
+
+func (w *Worker) processOrder(ctx context.Context, store repository.Storage, log *zap.SugaredLogger, number string) error {
+	order, err := w.getAccrualResponse(ctx, number, log)
+	if rateLimit, ok := errors.AsType[*RateLimitError](err); ok {
+		return rateLimit
+	}
+	if err != nil {
+		log.Errorw("ошибка отправки", "number", number, "error", err)
+		return nil
+	}
+	if order == nil {
+		return nil
+	}
+
+	err = store.UpdateOrderStatus(ctx, number, models.MapOrderStatus(order.Status), order.Accrual)
+	if err != nil {
+		log.Errorw("обновление статуса завершилось с ошибкой", "number", number, "error", err)
+	}
+	return nil
 }
