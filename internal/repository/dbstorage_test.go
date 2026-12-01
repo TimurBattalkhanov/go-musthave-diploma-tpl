@@ -204,7 +204,7 @@ func TestGetBalance(t *testing.T) {
 		emptyResult bool
 	}{
 		{"success", nil, nil, models.Balance{Current: 10.5, Withdrawn: 9}, false},
-		{"empty balance", nil, nil, models.Balance{}, true},
+		{"user not found", nil, ErrUserNotFound, models.Balance{}, true},
 		{"store error", errStore, errStore, models.Balance{}, false},
 	}
 

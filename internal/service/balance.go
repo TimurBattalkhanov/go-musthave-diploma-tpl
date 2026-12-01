@@ -16,11 +16,15 @@ type BalanceStore interface {
 	GetWithdrawHistory(ctx context.Context, login string) ([]models.Withdraw, error)
 }
 type BalanceService struct {
-	Store BalanceStore
+	store BalanceStore
+}
+
+func NewBalanceService(store BalanceStore) *BalanceService {
+	return &BalanceService{store: store}
 }
 
 func (s *BalanceService) GetBalance(ctx context.Context, login string) (models.Balance, error) {
-	return s.Store.GetBalance(ctx, login)
+	return s.store.GetBalance(ctx, login)
 }
 
 func (s *BalanceService) Withdraw(ctx context.Context, login string, w models.Withdraw) error {
@@ -30,9 +34,9 @@ func (s *BalanceService) Withdraw(ctx context.Context, login string, w models.Wi
 	if w.Sum <= 0 {
 		return ErrInvalidSum
 	}
-	return s.Store.Withdraw(ctx, login, w)
+	return s.store.Withdraw(ctx, login, w)
 }
 
 func (s *BalanceService) GetWithdrawHistory(ctx context.Context, login string) ([]models.Withdraw, error) {
-	return s.Store.GetWithdrawHistory(ctx, login)
+	return s.store.GetWithdrawHistory(ctx, login)
 }

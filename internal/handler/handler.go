@@ -17,16 +17,9 @@ import (
 )
 
 func NewRouter(store repository.Storage, secret []byte, log *zap.SugaredLogger) http.Handler {
-	userService := &service.UserService{
-		Store:  store,
-		Secret: secret,
-	}
-	orderService := &service.OrderService{
-		Store: store,
-	}
-	balanceService := &service.BalanceService{
-		Store: store,
-	}
+	userService := service.NewUserService(store, secret)
+	orderService := service.NewOrderService(store)
+	balanceService := service.NewBalanceService(store)
 
 	r := chi.NewRouter()
 	r.Use(mw.HTTPLogging(log))

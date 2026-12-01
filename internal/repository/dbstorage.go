@@ -115,18 +115,13 @@ func (dbs *DBStorage) GetOrdersByLogin(ctx context.Context, login string) ([]mod
 
 func (dbs *DBStorage) GetBalance(ctx context.Context, login string) (models.Balance, error) {
 	var balance models.Balance
-	rows, err := dbs.db.QueryContext(ctx, "SELECT balance, withdrawn FROM users WHERE login = $1", login)
+	err := dbs.db.QueryRowContext(ctx, "SELECT balance, withdrawn FROM users WHERE login = $1", login).
+		Scan(&balance.Current, &balance.Withdrawn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.Balance{}, ErrUserNotFound
+	}
 	if err != nil {
-		return balance, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		if err = rows.Scan(&balance.Current, &balance.Withdrawn); err != nil {
-			return balance, err
-		}
-	}
-	if err = rows.Err(); err != nil {
-		return balance, err
+		return models.Balance{}, err
 	}
 	return balance, nil
 }

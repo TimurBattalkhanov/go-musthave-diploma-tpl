@@ -19,8 +19,12 @@ type UserStore interface {
 }
 
 type UserService struct {
-	Store  UserStore
-	Secret []byte
+	store  UserStore
+	secret []byte
+}
+
+func NewUserService(store UserStore, secret []byte) *UserService {
+	return &UserService{store: store, secret: secret}
 }
 
 func (s *UserService) Register(ctx context.Context, login, password string) (string, error) {
@@ -31,15 +35,15 @@ func (s *UserService) Register(ctx context.Context, login, password string) (str
 	if err != nil {
 		return "", err
 	}
-	err = s.Store.RegisterUser(ctx, login, string(hash))
+	err = s.store.RegisterUser(ctx, login, string(hash))
 	if err != nil {
 		return "", err
 	}
-	return auth.NewToken(login, s.Secret)
+	return auth.NewToken(login, s.secret)
 }
 
 func (s *UserService) Login(ctx context.Context, login, password string) (string, error) {
-	hash, err := s.Store.GetPasswordHash(ctx, login)
+	hash, err := s.store.GetPasswordHash(ctx, login)
 	if errors.Is(err, repository.ErrUserNotFound) {
 		return "", ErrInvalidCredentials
 	}
@@ -49,5 +53,5 @@ func (s *UserService) Login(ctx context.Context, login, password string) (string
 	if err = bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
 		return "", ErrInvalidCredentials
 	}
-	return auth.NewToken(login, s.Secret)
+	return auth.NewToken(login, s.secret)
 }

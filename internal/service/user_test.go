@@ -44,7 +44,7 @@ func TestUserService_Register(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &stubUserStore{registerErr: tt.storeErr}
-			svc := &UserService{Store: store, Secret: []byte("test-secret")}
+			svc := NewUserService(store, []byte("test-secret"))
 
 			token, err := svc.Register(context.Background(), tt.login, tt.password)
 			if !errors.Is(err, tt.wantErr) {
@@ -83,7 +83,7 @@ func TestUserService_Login(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			hash, _ := bcrypt.GenerateFromPassword([]byte(tt.stored), bcrypt.MinCost)
 			store := &stubUserStore{hash: string(hash), hashErr: tt.storeErr}
-			svc := &UserService{Store: store, Secret: []byte("test-secret")}
+			svc := NewUserService(store, []byte("test-secret"))
 
 			token, err := svc.Login(context.Background(), "test", tt.password)
 			if !errors.Is(err, tt.wantErr) {

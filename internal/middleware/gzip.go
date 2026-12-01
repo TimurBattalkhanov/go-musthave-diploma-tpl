@@ -67,10 +67,12 @@ func (c *compressWriter) Close() error {
 func (c *compressReader) Read(p []byte) (int, error) { return c.reader.Read(p) }
 
 func (c *compressReader) Close() error {
-	if err := c.reader.Close(); err != nil {
-		return err
+	err := c.reader.Close()
+	rErr := c.r.Close()
+	if err == nil {
+		err = rErr
 	}
-	return c.r.Close()
+	return err
 }
 
 func GzipMiddleware(next http.Handler) http.Handler {

@@ -51,9 +51,7 @@ func TestBalanceService_GetBalance(t *testing.T) {
 			stub := &stubBalanceStore{
 				balanceErr: tt.storeErr, balanceResp: expected,
 			}
-			svc := BalanceService{
-				Store: stub,
-			}
+			svc := NewBalanceService(stub)
 
 			got, err := svc.GetBalance(context.Background(), tt.login)
 			if !errors.Is(err, tt.wantErr) {
@@ -90,9 +88,7 @@ func TestBalanceService_Withdraw(t *testing.T) {
 			stub := &stubBalanceStore{
 				balanceErr: tt.storeErr,
 			}
-			svc := BalanceService{
-				Store: stub,
-			}
+			svc := NewBalanceService(stub)
 
 			err := svc.Withdraw(context.Background(), tt.login, models.Withdraw{OrderID: tt.orderID, Sum: tt.sum})
 			if !errors.Is(err, tt.wantErr) {
@@ -132,9 +128,7 @@ func TestBalanceService_GetWithdrawHistory(t *testing.T) {
 			stub := &stubBalanceStore{
 				balanceErr: tt.storeErr,
 			}
-			svc := BalanceService{
-				Store: stub,
-			}
+			svc := NewBalanceService(stub)
 
 			_, err := svc.GetWithdrawHistory(context.Background(), tt.login)
 			if !errors.Is(err, tt.wantErr) {

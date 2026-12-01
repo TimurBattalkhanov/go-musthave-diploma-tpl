@@ -44,7 +44,7 @@ func TestOrderService_CreateOrder(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			stub := &stubOrderStore{orderErr: tt.storeErr}
-			svc := &OrderService{Store: stub}
+			svc := NewOrderService(stub)
 
 			err := svc.CreateOrder(context.Background(), tt.login, tt.number)
 			if !errors.Is(err, tt.wantErr) {
@@ -76,7 +76,7 @@ func TestOrderService_GetOrdersByLogin(t *testing.T) {
 				{Number: "456", Status: "NEW", Accrual: 2, UploadedAt: time.Now()},
 			}
 			stub := &stubOrderStore{orderErr: tt.storeErr, orders: orders}
-			svc := &OrderService{Store: stub}
+			svc := NewOrderService(stub)
 
 			orders, err := svc.GetOrdersByLogin(context.Background(), tt.login)
 			if !errors.Is(err, tt.wantErr) {

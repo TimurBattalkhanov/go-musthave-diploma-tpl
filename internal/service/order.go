@@ -16,16 +16,20 @@ type OrderStore interface {
 }
 
 type OrderService struct {
-	Store OrderStore
+	store OrderStore
+}
+
+func NewOrderService(store OrderStore) *OrderService {
+	return &OrderService{store: store}
 }
 
 func (s *OrderService) CreateOrder(ctx context.Context, login, number string) error {
 	if !utils.ValidLuhn(number) {
 		return ErrInvalidOrderNumber
 	}
-	return s.Store.CreateOrder(ctx, login, number)
+	return s.store.CreateOrder(ctx, login, number)
 }
 
 func (s *OrderService) GetOrdersByLogin(ctx context.Context, login string) ([]models.Order, error) {
-	return s.Store.GetOrdersByLogin(ctx, login)
+	return s.store.GetOrdersByLogin(ctx, login)
 }
