@@ -18,7 +18,7 @@ func (e *RateLimitError) Error() string {
 func NewClient() *resty.Client {
 	c := resty.New().
 		SetTimeout(5 * time.Second).
-		SetRetryCount(1).
+		SetRetryCount(3).
 		SetRetryWaitTime(1 * time.Second).
 		SetRetryMaxWaitTime(2 * time.Second).
 		AddRetryCondition(retryAfterServerError())

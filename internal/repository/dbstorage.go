@@ -174,7 +174,7 @@ func (dbs *DBStorage) GetWithdrawHistory(ctx context.Context, login string) ([]m
 	return ws, nil
 }
 
-func (dbs *DBStorage) UpdateOrderStatus(ctx context.Context, number string, status string, accrual float64) error {
+func (dbs *DBStorage) UpdateOrderStatusAndBalance(ctx context.Context, number string, status string, accrual float64) error {
 	tx, err := dbs.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -198,6 +198,15 @@ func (dbs *DBStorage) UpdateOrderStatus(ctx context.Context, number string, stat
 		return err
 	}
 	return tx.Commit()
+}
+
+func (dbs *DBStorage) UpdateOrderStatus(ctx context.Context, number string, status string) error {
+	_, err := dbs.db.ExecContext(ctx,
+		"UPDATE orders SET status = $1 WHERE number = $2 AND status NOT IN ('PROCESSED', 'INVALID')", status, number)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 func (dbs *DBStorage) GetProcessingNumbers(ctx context.Context) ([]string, error) {

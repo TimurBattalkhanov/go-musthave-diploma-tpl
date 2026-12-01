@@ -38,10 +38,17 @@ type stubStore struct {
 	processing func(call int) ([]string, error)
 }
 
-func (s *stubStore) UpdateOrderStatus(_ context.Context, number, status string, accrual float64) error {
+func (s *stubStore) UpdateOrderStatusAndBalance(_ context.Context, number, status string, accrual float64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.updates = append(s.updates, statusUpdate{Number: number, Status: status, Accrual: accrual})
+	return s.updateErr
+}
+
+func (s *stubStore) UpdateOrderStatus(_ context.Context, number, status string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.updates = append(s.updates, statusUpdate{Number: number, Status: status})
 	return s.updateErr
 }
 
@@ -233,11 +240,10 @@ func TestRunWorker(t *testing.T) {
 			wantUpdates:  []statusUpdate{{Number: "1", Status: "PROCESSED", Accrual: 500.5}},
 		},
 		{
-			name:         "registered order is saved as NEW",
+			name:         "registered order is left untouched",
 			jobs:         [][]string{{"1"}},
 			replies:      map[string]accrualReply{"1": {status: http.StatusOK, body: `{"order":"1","status":"REGISTERED"}`}},
 			wantRequests: []string{"1"},
-			wantUpdates:  []statusUpdate{{Number: "1", Status: "NEW"}},
 		},
 		{
 			name:         "order unknown to accrual is left untouched",

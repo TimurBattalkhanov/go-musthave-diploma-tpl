@@ -128,9 +128,17 @@ func (w *Worker) processOrder(ctx context.Context, store repository.Storage, log
 		return nil
 	}
 
-	err = store.UpdateOrderStatus(ctx, number, models.MapOrderStatus(order.Status), order.Accrual)
+	switch order.Status {
+	case "PROCESSED":
+		err = store.UpdateOrderStatusAndBalance(ctx, number, models.MapOrderStatus(order.Status), order.Accrual)
+	case "PROCESSING", "INVALID":
+		err = store.UpdateOrderStatus(ctx, number, models.MapOrderStatus(order.Status))
+	default:
+		return nil
+	}
+
 	if err != nil {
-		log.Errorw("обновление статуса завершилось с ошибкой", "number", number, "error", err)
+		log.Errorw("обновление данных по заказу завершилось с ошибкой", "number", number, "error", err)
 	}
 	return nil
 }

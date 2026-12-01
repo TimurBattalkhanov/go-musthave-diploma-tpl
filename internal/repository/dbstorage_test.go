@@ -339,7 +339,7 @@ func TestGetWithdrawHistory(t *testing.T) {
 	}
 }
 
-func TestUpdateOrderStatus(t *testing.T) {
+func TestUpdateOrderStatusAndBalance(t *testing.T) {
 	errStore := errors.New("store error")
 
 	tests := []struct {
@@ -387,7 +387,42 @@ func TestUpdateOrderStatus(t *testing.T) {
 				mock.ExpectRollback()
 			}
 
-			err := store.UpdateOrderStatus(context.Background(), "123456", "PROCESSED", 10.5)
+			err := store.UpdateOrderStatusAndBalance(context.Background(), "123456", "PROCESSED", 10.5)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("UpdateOrderStatusAndBalance() error = %v, wantErr = %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestUpdateOrderStatus(t *testing.T) {
+	errStore := errors.New("store error")
+	tests := []struct {
+		name        string
+		storeErr    error
+		wantErr     error
+		wantUpdated bool
+	}{
+		{"success", nil, nil, true},
+		{"no updates any single row", nil, nil, false},
+		{"store error", errStore, errStore, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store, mock := newMockStorage(t)
+
+			updateMock := mock.ExpectExec("UPDATE orders").
+				WithArgs("INVALID", "123456")
+			if tt.storeErr != nil {
+				updateMock.WillReturnError(tt.storeErr)
+			} else if tt.wantUpdated {
+				updateMock.WillReturnResult(sqlmock.NewResult(1, 1))
+			} else {
+				updateMock.WillReturnResult(sqlmock.NewResult(0, 0))
+			}
+
+			err := store.UpdateOrderStatus(context.Background(), "123456", "INVALID")
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("UpdateOrderStatus() error = %v, wantErr = %v", err, tt.wantErr)
 			}
