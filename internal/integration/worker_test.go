@@ -161,7 +161,7 @@ func TestGetAccrualResponse(t *testing.T) {
 			name:         "500",
 			reply:        accrualReply{status: http.StatusInternalServerError},
 			wantErr:      true,
-			wantRequests: []string{number, number},
+			wantRequests: []string{number, number, number, number},
 		},
 	}
 
@@ -258,7 +258,7 @@ func TestRunWorker(t *testing.T) {
 				"1": {status: http.StatusInternalServerError},
 				"2": processed("2", "10"),
 			},
-			wantRequests: []string{"1", "1", "2"},
+			wantRequests: []string{"1", "1", "1", "1", "2"},
 			wantUpdates:  []statusUpdate{{Number: "2", Status: "PROCESSED", Accrual: 10}},
 		},
 		{

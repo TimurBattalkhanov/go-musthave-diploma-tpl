@@ -108,7 +108,7 @@ func (w *Worker) processBatch(ctx context.Context, store repository.Storage, log
 			if gctx.Err() != nil {
 				return nil
 			}
-			return w.processOrder(ctx, store, log, number)
+			return w.processOrder(gctx, store, log, number)
 		})
 	}
 
@@ -119,6 +119,9 @@ func (w *Worker) processOrder(ctx context.Context, store repository.Storage, log
 	order, err := w.getAccrualResponse(ctx, number, log)
 	if rateLimit, ok := errors.AsType[*RateLimitError](err); ok {
 		return rateLimit
+	}
+	if errors.Is(err, context.Canceled) {
+		return nil
 	}
 	if err != nil {
 		log.Errorw("ошибка отправки", "number", number, "error", err)
